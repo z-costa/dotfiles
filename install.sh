@@ -12,8 +12,9 @@ moved to ~/.dotfiles-backup first.
 
 Options:
   --packages   Also install programs: Ghostty, Rex, Miniforge (conda and mamba),
-               Emacs and Doom Emacs. Uses the Brewfile on macOS and apt on Ubuntu,
-               where it asks for your password. Rex on Linux is only the server.
+               Emacs and Doom Emacs. Uses Homebrew on macOS (installing it if it's
+               missing) and apt on Ubuntu, and may ask for your password. Rex on
+               Linux is only the server.
   --rex        Also apply the saved Rex appearance settings (macOS, quit Rex
                first). A new Rex installed by --packages gets them anyway.
   --dry-run    Show what would happen without changing anything
@@ -170,17 +171,37 @@ as_root() {
   if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi
 }
 
+find_brew() {
+  local path
+  if command -v brew; then return; fi
+  for path in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [[ -x $path ]]; then echo "$path"; return; fi
+  done
+}
+
+homebrew() {
+  curl -fsSL -o "$tmp/homebrew.sh" https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+  /bin/bash "$tmp/homebrew.sh"
+}
+
 install_packages() {
   local brew
   if [[ $os == Darwin ]]; then
-    brew=$(command -v brew || true)
-    if [[ -z $brew && -x /opt/homebrew/bin/brew ]]; then brew=/opt/homebrew/bin/brew; fi
+    brew=$(find_brew)
     if [[ -z $brew ]]; then
-      echo "Homebrew is missing. Install it from https://brew.sh and run this again." >&2
+      echo "install Homebrew (ignore its \"Next steps\", .zshrc already has them)"
+      run homebrew
+      brew=$(find_brew)
+    fi
+    if [[ -n $brew ]]; then
+      run "$brew" bundle install --file="$repo/Brewfile"
+      eval "$("$brew" shellenv)"
+    elif $dry_run; then
+      run brew bundle install --file="$repo/Brewfile"
+    else
+      echo "Homebrew was installed but can't be found. Open a new terminal and run this again." >&2
       exit 1
     fi
-    run "$brew" bundle install --file="$repo/Brewfile"
-    eval "$("$brew" shellenv)"
   elif command -v apt-get >/dev/null; then
     run as_root apt-get update
     run as_root apt-get install -y "${apt_packages[@]}"
