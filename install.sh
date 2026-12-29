@@ -11,7 +11,8 @@ plugins and the Fira Code font. Files that are in the way are moved to
 ~/.dotfiles-backup first.
 
 Options:
-  --packages   Also install everything in the Brewfile (macOS)
+  --packages   Also install programs, Emacs and Doom Emacs. Uses the Brewfile on
+               macOS and apt on Ubuntu, where it asks for your password.
   --rex        Also apply the saved Rex appearance settings (macOS, quit Rex first)
   --dry-run    Show what would happen without changing anything
   -h, --help   Show this help
@@ -97,10 +98,6 @@ install_fira_code() {
     echo "ok      Fira Code"
     return
   fi
-  if $packages && [[ $os == Darwin ]]; then
-    echo "later   Fira Code (in the Brewfile)"
-    return
-  fi
   for tool in curl unzip; do
     if ! command -v "$tool" >/dev/null; then
       echo "skip    Fira Code: install $tool and run this again" >&2
@@ -109,6 +106,53 @@ install_fira_code() {
   done
   echo "install Fira Code to $dest"
   run download_fira_code "$dest"
+}
+
+# What the Brewfile covers on macOS, limited to what these configs use.
+apt_packages=(
+  git zsh curl unzip fontconfig
+  emacs ripgrep fd-find aspell aspell-en shellcheck
+  build-essential cmake libtool-bin libvterm-dev                # Doom vterm
+  autoconf automake pkg-config libpng-dev zlib1g-dev            # Doom pdf
+  libpoppler-glib-dev libpoppler-private-dev
+)
+
+install_packages() {
+  local brew sudo=sudo
+  if [[ $os == Darwin ]]; then
+    brew=$(command -v brew || true)
+    if [[ -z $brew && -x /opt/homebrew/bin/brew ]]; then brew=/opt/homebrew/bin/brew; fi
+    if [[ -z $brew ]]; then
+      echo "Homebrew is missing. Install it from https://brew.sh and run this again." >&2
+      exit 1
+    fi
+    run "$brew" bundle install --file="$repo/Brewfile"
+    eval "$("$brew" shellenv)"
+  elif command -v apt-get >/dev/null; then
+    if [[ $(id -u) == 0 ]]; then sudo="env"; fi # already root
+    run "$sudo" apt-get update
+    run "$sudo" apt-get install -y "${apt_packages[@]}"
+  else
+    echo "Only Homebrew and apt are supported. Install these yourself: ${apt_packages[*]}" >&2
+    exit 1
+  fi
+}
+
+install_doom() {
+  local dir="$HOME/.config/emacs"
+  if [[ -x $dir/bin/doom ]]; then
+    echo "ok      $dir"
+    return
+  fi
+  if [[ -e $dir ]]; then
+    echo "skip    Doom Emacs: $dir already has another Emacs config" >&2
+    return
+  fi
+  clone https://github.com/doomemacs/doomemacs.git "$dir"
+  if ! run "$dir/bin/doom" install --force --no-config; then
+    echo "Doom's setup failed. Fix the error above, then run: $dir/bin/doom sync" >&2
+    exit 1
+  fi
 }
 
 command -v git >/dev/null || { echo "git is required. Install it and run this again." >&2; exit 1; }
@@ -133,22 +177,17 @@ else
   link .config/ghostty/config.ghostty "$HOME/.config/ghostty/config.ghostty"
 fi
 
+if $packages; then
+  echo "== Packages"
+  install_packages
+fi
+
 echo "== Font"
 install_fira_code
 
 if $packages; then
-  echo "== Packages"
-  if [[ $os != Darwin ]]; then
-    echo "The Brewfile is for macOS. Install packages with your own package manager."
-  else
-    brew=$(command -v brew || true)
-    if [[ -z $brew && -x /opt/homebrew/bin/brew ]]; then brew=/opt/homebrew/bin/brew; fi
-    if [[ -z $brew ]]; then
-      echo "Homebrew is missing. Install it from https://brew.sh and run this again." >&2
-      exit 1
-    fi
-    run "$brew" bundle install --file="$repo/Brewfile"
-  fi
+  echo "== Doom Emacs"
+  install_doom
 fi
 
 if $rex; then
@@ -165,7 +204,9 @@ if [[ ! -x $HOME/miniforge3/bin/conda ]]; then
   echo "conda is missing: https://github.com/conda-forge/miniforge (install to ~/miniforge3)"
 fi
 if [[ ! -x $HOME/.config/emacs/bin/doom ]]; then
-  echo "Doom Emacs is missing: git clone --depth 1 https://github.com/doomemacs/doomemacs ~/.config/emacs && ~/.config/emacs/bin/doom install"
+  echo "Doom Emacs is missing: run ./install.sh --packages"
+elif [[ -e $HOME/.emacs.d ]]; then
+  echo "Emacs will use ~/.emacs.d instead of Doom. Rename that folder to use Doom."
 fi
 if [[ ${SHELL:-} != */zsh ]]; then
   echo "zsh is not your default shell. Install it if needed, then run: chsh -s \"\$(command -v zsh)\""
