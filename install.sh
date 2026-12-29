@@ -7,7 +7,8 @@ usage() {
 Usage: ./install.sh [options]
 
 Links the config files into your home folder and installs oh-my-zsh with its
-plugins. Files that are in the way are moved to ~/.dotfiles-backup first.
+plugins and the Fira Code font. Files that are in the way are moved to
+~/.dotfiles-backup first.
 
 Options:
   --packages   Also install everything in the Brewfile (macOS)
@@ -63,6 +64,53 @@ clone() {
   fi
 }
 
+fira_version=6.2
+fira_sha256=0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79
+
+# download_fira_code <destination folder>
+download_fira_code() {
+  local tmp sum
+  tmp=$(mktemp -d)
+  # shellcheck disable=SC2064 # expand now, tmp is local
+  trap "rm -rf '$tmp'" EXIT
+  curl -fsSL -o "$tmp/fira.zip" \
+    "https://github.com/tonsky/FiraCode/releases/download/$fira_version/Fira_Code_v$fira_version.zip"
+  if command -v sha256sum >/dev/null; then
+    sum=$(sha256sum "$tmp/fira.zip")
+  else
+    sum=$(shasum -a 256 "$tmp/fira.zip")
+  fi
+  if [[ ${sum%% *} != "$fira_sha256" ]]; then
+    echo "The Fira Code download doesn't match its checksum, not installing it." >&2
+    return 1
+  fi
+  mkdir -p "$1"
+  unzip -qjo "$tmp/fira.zip" 'ttf/*.ttf' -d "$1"
+  if command -v fc-cache >/dev/null; then fc-cache -f "$1"; fi
+}
+
+install_fira_code() {
+  local dest="$HOME/.local/share/fonts/FiraCode" tool
+  if [[ $os == Darwin ]]; then dest="$HOME/Library/Fonts/FiraCode"; fi
+  if [[ -n $(find "$HOME/Library/Fonts" /Library/Fonts "$HOME/.local/share/fonts" \
+    /usr/share/fonts /usr/local/share/fonts -name 'FiraCode-*' 2>/dev/null || true) ]]; then
+    echo "ok      Fira Code"
+    return
+  fi
+  if $packages && [[ $os == Darwin ]]; then
+    echo "later   Fira Code (in the Brewfile)"
+    return
+  fi
+  for tool in curl unzip; do
+    if ! command -v "$tool" >/dev/null; then
+      echo "skip    Fira Code: install $tool and run this again" >&2
+      return
+    fi
+  done
+  echo "install Fira Code to $dest"
+  run download_fira_code "$dest"
+}
+
 command -v git >/dev/null || { echo "git is required. Install it and run this again." >&2; exit 1; }
 
 echo "== oh-my-zsh"
@@ -84,6 +132,9 @@ if [[ $os == Darwin ]]; then
 else
   link .config/ghostty/config.ghostty "$HOME/.config/ghostty/config.ghostty"
 fi
+
+echo "== Font"
+install_fira_code
 
 if $packages; then
   echo "== Packages"
