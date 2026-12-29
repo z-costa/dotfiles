@@ -11,10 +11,11 @@ plugins and the Fira Code and Fira Sans fonts. Files that are in the way are
 moved to ~/.dotfiles-backup first.
 
 Options:
-  --packages   Also install programs, Miniforge (conda and mamba), Emacs and Doom
-               Emacs. Uses the Brewfile on macOS and apt on Ubuntu, where it asks
-               for your password.
-  --rex        Also apply the saved Rex appearance settings (macOS, quit Rex first)
+  --packages   Also install programs: Ghostty, Rex, Miniforge (conda and mamba),
+               Emacs and Doom Emacs. Uses the Brewfile on macOS and apt on Ubuntu,
+               where it asks for your password. Rex on Linux is only the server.
+  --rex        Also apply the saved Rex appearance settings (macOS, quit Rex
+               first). A new Rex installed by --packages gets them anyway.
   --dry-run    Show what would happen without changing anything
   -h, --help   Show this help
 EOF
@@ -165,8 +166,12 @@ apt_packages=(
   libpoppler-glib-dev libpoppler-private-dev
 )
 
+as_root() {
+  if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi
+}
+
 install_packages() {
-  local brew sudo=sudo
+  local brew
   if [[ $os == Darwin ]]; then
     brew=$(command -v brew || true)
     if [[ -z $brew && -x /opt/homebrew/bin/brew ]]; then brew=/opt/homebrew/bin/brew; fi
@@ -177,12 +182,67 @@ install_packages() {
     run "$brew" bundle install --file="$repo/Brewfile"
     eval "$("$brew" shellenv)"
   elif command -v apt-get >/dev/null; then
-    if [[ $(id -u) == 0 ]]; then sudo="env"; fi # already root
-    run "$sudo" apt-get update
-    run "$sudo" apt-get install -y "${apt_packages[@]}"
+    run as_root apt-get update
+    run as_root apt-get install -y "${apt_packages[@]}"
   else
     echo "Only Homebrew and apt are supported. Install these yourself: ${apt_packages[*]}" >&2
     exit 1
+  fi
+}
+
+# On macOS, Ghostty is in the Brewfile.
+install_ghostty_linux() {
+  if command -v ghostty >/dev/null; then
+    echo "ok      Ghostty"
+  elif [[ -n $(apt-cache show ghostty 2>/dev/null || true) ]]; then
+    echo "install Ghostty with apt"
+    run as_root apt-get install -y ghostty
+  elif command -v snap >/dev/null; then # Ubuntu before 26.04
+    echo "install Ghostty with snap"
+    run as_root snap install ghostty --classic
+  else
+    echo "skip    Ghostty: no package found, see https://ghostty.org/docs/install/binary" >&2
+  fi
+}
+
+# rex_app <applications folder>
+rex_app() {
+  local image="$tmp/rex" status=0
+  curl -fsSL -o "$tmp/rex.dmg" https://blob.superlogical.com/download/rex-app/stable/latest.dmg
+  mkdir "$image"
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$image" "$tmp/rex.dmg"
+  # The download has no fixed checksum, so check that its developer signed it.
+  if codesign --verify --deep --strict \
+    -R='anchor apple generic and certificate leaf[subject.OU] = "AG92C3PT77"' "$image/Rex.app"; then
+    ditto "$image/Rex.app" "$1/Rex.app" || status=1
+  else
+    echo "Rex isn't signed by its developer, not installing it." >&2
+    status=1
+  fi
+  hdiutil detach -quiet "$image"
+  return $status
+}
+
+rex_server() {
+  curl -fsSL -o "$tmp/rex.sh" https://pkgs.superlogical.com/rex/install.sh
+  sh "$tmp/rex.sh"
+}
+
+install_rex() {
+  if [[ $os == Darwin ]]; then
+    if [[ -d /Applications/Rex.app ]]; then
+      echo "ok      Rex"
+      return
+    fi
+    echo "install Rex to /Applications"
+    run rex_app /Applications
+    rex=true
+  elif command -v rex >/dev/null; then
+    echo "ok      Rex server"
+  else
+    echo "install Rex server"
+    run rex_server
+    echo "To reach this machine from Rex on your Mac, run: rex server install"
   fi
 }
 
@@ -228,6 +288,8 @@ fi
 if $packages; then
   echo "== Packages"
   install_packages
+  if [[ $os != Darwin ]]; then install_ghostty_linux; fi
+  install_rex
 fi
 
 echo "== Fonts"
@@ -242,7 +304,7 @@ if $packages; then
 fi
 
 if $rex; then
-  echo "== Rex"
+  echo "== Rex settings"
   if [[ $os != Darwin ]]; then
     echo "Rex appearance settings only apply to the Mac app."
   else
