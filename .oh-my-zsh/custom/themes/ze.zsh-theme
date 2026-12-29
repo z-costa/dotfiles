@@ -7,53 +7,59 @@
 # git untracked files modification from Brian Carper:
 # https://briancarper.net/blog/570/git-info-in-your-zsh-prompt
 
-# BACKUP ORIGINAL COLOR SCHEME
-if [[ $TERM = (*256color|*rxvt*) ]]; then
-  turquoise="%{${(%):-"%F{81}"}%}"
-  orange="%{${(%):-"%F{166}"}%}"
-  purple="%{${(%):-"%F{135}"}%}"
-  hotpink="%{${(%):-"%F{161}"}%}"
-  limegreen="%{${(%):-"%F{118}"}%}"
-  pcname="%{${(%):-"%F{#74c7ec}"}%}"
-else
-  turquoise="%{${(%):-"%F{cyan}"}%}"
-  orange="%{${(%):-"%F{yellow}"}%}"
-  purple="%{${(%):-"%F{magenta}"}%}"
-  hotpink="%{${(%):-"%F{red}"}%}"
-  limegreen="%{${(%):-"%F{green}"}%}"
-  pcname="%{${(%):-"%F{#74c7ec}"}%}"
-fi
+# Prompt palette: set ZE_PALETTE to "default", "catppuccin",
+# "half-life" or "half-life-catppuccin".
+# Exact hex colors, so the prompt looks the same in every truecolor terminal.
+case ${ZE_PALETTE:=default} in
+  catppuccin) # Catppuccin Mocha, matched to the default set
+    turquoise="%{%F{#cba6f7}%}" # git branch: Mauve
+    orange="%{%F{#f9e2af}%}"    # symbol, unstaged: Yellow
+    purple="%{%F{#f5c2e7}%}"    # username: Pink
+    hotpink="%{%F{#f38ba8}%}"   # @, untracked: Red
+    limegreen="%{%F{#a6e3a1}%}" # path, staged: Green
+    pcname="%{%F{#89dceb}%}"    # hostname: Sky
+    envcolor="%{%F{#f38ba8}%}"  # virtualenv, ruby: Red
+    ;;
+  half-life) # oh-my-zsh's half-life, 256-color values as hex
+    turquoise="%{%F{#5fd7ff}%}" # git branch: 81
+    orange="%{%F{#d75f00}%}"    # symbol, unstaged: 166
+    purple="%{%F{#af5fff}%}"    # username: 135
+    hotpink="%{%F{#d7005f}%}"   # @, untracked: 161
+    limegreen="%{%F{#87ff00}%}" # path, staged: 118
+    pcname="%{%F{#74c7ec}%}"    # hostname: not in half-life, Catppuccin Sapphire
+    envcolor="%{%F{#d7005f}%}"  # virtualenv, ruby: 161 (half-life uses the terminal's red)
+    ;;
+  half-life-catppuccin) # Catppuccin Mocha, matched to the half-life set
+    turquoise="%{%F{#89dceb}%}" # git branch: Sky
+    orange="%{%F{#fab387}%}"    # symbol, unstaged: Peach
+    purple="%{%F{#cba6f7}%}"    # username: Mauve
+    hotpink="%{%F{#f38ba8}%}"   # @, untracked: Red
+    limegreen="%{%F{#a6e3a1}%}" # path, staged: Green
+    pcname="%{%F{#74c7ec}%}"    # hostname: Sapphire
+    envcolor="%{%F{#f38ba8}%}"  # virtualenv, ruby: Red
+    ;;
+  *) # default: Dracula
+    turquoise="%{%F{#bd93f9}%}" # git branch: Purple
+    orange="%{%F{#f1fa8c}%}"    # symbol, unstaged: Yellow
+    purple="%{%F{#ff79c6}%}"    # username: Pink
+    hotpink="%{%F{#ff5555}%}"   # @, untracked: Red
+    limegreen="%{%F{#50fa7b}%}" # path, staged: Green
+    pcname="%{%F{#8be9fd}%}"    # hostname: Cyan
+    envcolor="%{%F{#ff5555}%}"  # virtualenv, ruby: Red
+    ;;
+esac
 
-# # Check if terminal supports colors (standard check)
-# if [[ $TERM = (*256color|*rxvt*) ]]; then
-#   # Catppuccin Mocha Hex Codes
-#   # Mapping: turquoise -> Teal
-#   turquoise="%{${(%):-"%F{#94e2d5}"}%}"
-  
-#   # Mapping: orange -> Peach
-#   orange="%{${(%):-"%F{#fab387}"}%}"
-  
-#   # Mapping: purple -> Mauve
-#   purple="%{${(%):-"%F{#cba6f7}"}%}"
-  
-#   # Mapping: hotpink -> Pink
-#   hotpink="%{${(%):-"%F{#f5c2e7}"}%}"
-  
-#   # Mapping: limegreen -> Green
-#   limegreen="%{${(%):-"%F{#a6e3a1}"}%}"
-
-#   # PC name color -> Sapphire
-#   pcname="%{${(%):-"%F{#74c7ec}"}%}"
-
-# else
-#   # Fallback for ancient terminals (keep standard colors)
-#   turquoise="%{${(%):-"%F{cyan}"}%}"
-#   orange="%{${(%):-"%F{yellow}"}%}"
-#   purple="%{${(%):-"%F{magenta}"}%}"
-#   hotpink="%{${(%):-"%F{red}"}%}"
-#   limegreen="%{${(%):-"%F{green}"}%}"
-#   pcname="%{${(%):-"%F{blue}"}%}"
-# fi
+# Prompt symbol: set ZE_SYMBOL to "lambda", "waves", "hammer-and-sickle",
+# "yin-yang", "biohazard" or "nuclear". Works with every palette.
+ze_symbol_color=$orange
+case ${ZE_SYMBOL:=lambda} in
+  waves)               ze_symbol="≋" ;;
+  hammer-and-sickle)   ze_symbol="☭" ze_symbol_color=$hotpink ;;
+  yin-yang)            ze_symbol="☯" ;;
+  biohazard)           ze_symbol="☣" ;;
+  nuclear)             ze_symbol="☢" ;;
+  *)                   ze_symbol="λ" ;; # lambda
+esac
 
 autoload -Uz vcs_info
 # enable VCS systems you use
@@ -118,13 +124,13 @@ add-zsh-hook precmd steeef_precmd
 add-zsh-hook preexec steeef_preexec
 
 # ruby prompt settings
-ZSH_THEME_RUBY_PROMPT_PREFIX="with%F{red} "
+ZSH_THEME_RUBY_PROMPT_PREFIX="with${envcolor} "
 ZSH_THEME_RUBY_PROMPT_SUFFIX="%{$reset_color%}"
 ZSH_THEME_RVM_PROMPT_OPTIONS="v g"
 
 # virtualenv prompt settings
-ZSH_THEME_VIRTUALENV_PREFIX=" with%F{red} "
+ZSH_THEME_VIRTUALENV_PREFIX=" with${envcolor} "
 ZSH_THEME_VIRTUALENV_SUFFIX="%{$reset_color%}"
 
 setopt prompt_subst
-PROMPT="${purple}%n${pcname}${hotpink}@${pcname}%m%{$reset_color%} in ${limegreen}%~%{$reset_color%}\$(virtualenv_prompt_info)\$(ruby_prompt_info)\$vcs_info_msg_0_${orange} λ%{$reset_color%} "
+PROMPT="${purple}%n${pcname}${hotpink}@${pcname}%m%{$reset_color%} in ${limegreen}%~%{$reset_color%}\$(virtualenv_prompt_info)\$(ruby_prompt_info)\$vcs_info_msg_0_${ze_symbol_color} ${ze_symbol}%{$reset_color%} "
