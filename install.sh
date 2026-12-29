@@ -7,12 +7,13 @@ usage() {
 Usage: ./install.sh [options]
 
 Links the config files into your home folder and installs oh-my-zsh with its
-plugins and the Fira Code font. Files that are in the way are moved to
-~/.dotfiles-backup first.
+plugins and the Fira Code and Fira Sans fonts. Files that are in the way are
+moved to ~/.dotfiles-backup first.
 
 Options:
-  --packages   Also install programs, Emacs and Doom Emacs. Uses the Brewfile on
-               macOS and apt on Ubuntu, where it asks for your password.
+  --packages   Also install programs, Miniforge (conda and mamba), Emacs and Doom
+               Emacs. Uses the Brewfile on macOS and apt on Ubuntu, where it asks
+               for your password.
   --rex        Also apply the saved Rex appearance settings (macOS, quit Rex first)
   --dry-run    Show what would happen without changing anything
   -h, --help   Show this help
@@ -65,47 +66,94 @@ clone() {
   fi
 }
 
-fira_version=6.2
-fira_sha256=0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
-# download_fira_code <destination folder>
-download_fira_code() {
-  local tmp sum
-  tmp=$(mktemp -d)
-  # shellcheck disable=SC2064 # expand now, tmp is local
-  trap "rm -rf '$tmp'" EXIT
-  curl -fsSL -o "$tmp/fira.zip" \
-    "https://github.com/tonsky/FiraCode/releases/download/$fira_version/Fira_Code_v$fira_version.zip"
+# fetch <url> <sha256> <file>
+fetch() {
+  local sum
+  curl -fsSL -o "$3" "$1"
   if command -v sha256sum >/dev/null; then
-    sum=$(sha256sum "$tmp/fira.zip")
+    sum=$(sha256sum "$3")
   else
-    sum=$(shasum -a 256 "$tmp/fira.zip")
+    sum=$(shasum -a 256 "$3")
   fi
-  if [[ ${sum%% *} != "$fira_sha256" ]]; then
-    echo "The Fira Code download doesn't match its checksum, not installing it." >&2
+  if [[ ${sum%% *} != "$2" ]]; then
+    echo "The download doesn't match its checksum, not installing it: $1" >&2
     return 1
   fi
-  mkdir -p "$1"
-  unzip -qjo "$tmp/fira.zip" 'ttf/*.ttf' -d "$1"
-  if command -v fc-cache >/dev/null; then fc-cache -f "$1"; fi
 }
 
-install_fira_code() {
-  local dest="$HOME/.local/share/fonts/FiraCode" tool
-  if [[ $os == Darwin ]]; then dest="$HOME/Library/Fonts/FiraCode"; fi
+fira_code() {
+  local version=6.2
+  fetch "https://github.com/tonsky/FiraCode/releases/download/$version/Fira_Code_v$version.zip" \
+    0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79 "$tmp/fira-code.zip"
+  mkdir -p "$1"
+  unzip -qjo "$tmp/fira-code.zip" 'ttf/*.ttf' -d "$1"
+}
+
+fira_sans() {
+  local commit=413dae4776d9fd4fdda7651041994200d1d87a76 style sum
+  mkdir -p "$tmp/fira-sans"
+  while read -r style sum; do
+    fetch "https://raw.githubusercontent.com/google/fonts/$commit/ofl/firasans/FiraSans-$style.ttf" \
+      "$sum" "$tmp/fira-sans/FiraSans-$style.ttf"
+  done <<'EOF'
+Regular c29556a2719bf613ef3d5e070e40d903a8965d9c081beca1375dc1e6e0f93c23
+Italic a4204f9a8029c1c55daa5385ac95936f74abea3e232770f1fb2862a19d1dfa13
+Bold a4d8e149ecdd4874a0726eb0af894488b3b31c423d6b0017c8f415ed1b795b45
+BoldItalic 1b96c16db9819bcaa9d588068bb397bb6e977c4874965d3d50d789a1943757eb
+EOF
+  mkdir -p "$1"
+  cp "$tmp"/fira-sans/*.ttf "$1/"
+}
+
+# install_font <name> <file prefix> <function that installs it to a folder>
+install_font() {
+  local dest="$HOME/.local/share/fonts/$2" tool
+  if [[ $os == Darwin ]]; then dest="$HOME/Library/Fonts/$2"; fi
   if [[ -n $(find "$HOME/Library/Fonts" /Library/Fonts "$HOME/.local/share/fonts" \
-    /usr/share/fonts /usr/local/share/fonts -name 'FiraCode-*' 2>/dev/null || true) ]]; then
-    echo "ok      Fira Code"
+    /usr/share/fonts /usr/local/share/fonts -name "$2-*" 2>/dev/null || true) ]]; then
+    echo "ok      $1"
     return
   fi
   for tool in curl unzip; do
     if ! command -v "$tool" >/dev/null; then
-      echo "skip    Fira Code: install $tool and run this again" >&2
+      echo "skip    $1: install $tool and run this again" >&2
       return
     fi
   done
-  echo "install Fira Code to $dest"
-  run download_fira_code "$dest"
+  echo "install $1 to $dest"
+  run "$3" "$dest"
+  if command -v fc-cache >/dev/null; then run fc-cache -f "$dest"; fi
+}
+
+miniforge() {
+  local version=26.11.0-0
+  fetch "https://github.com/conda-forge/miniforge/releases/download/$version/Miniforge3-$version-$1.sh" \
+    "$2" "$tmp/miniforge.sh"
+  bash "$tmp/miniforge.sh" -b -p "$HOME/miniforge3"
+}
+
+install_miniforge() {
+  local dir="$HOME/miniforge3" platform sum
+  if [[ -x $dir/bin/conda ]]; then
+    echo "ok      $dir"
+    return
+  fi
+  if [[ -e $dir ]]; then
+    echo "skip    Miniforge: $dir exists but has no conda in it. Move it away and run this again." >&2
+    return
+  fi
+  case $os-$(uname -m) in
+    Darwin-arm64) platform=MacOSX-arm64 sum=f509ae502e54439ac040dc2bd16fe4fb6e94fcc69d268bc3ed4043e055bbcf73 ;;
+    Darwin-x86_64) platform=MacOSX-x86_64 sum=2852b36316bea41257e46078fb2c0562fa0fd05d9f0d3f5fb242abe449edea7e ;;
+    Linux-x86_64) platform=Linux-x86_64 sum=40056e9f80834988db372dd68fe3c62d1dde98ea1d83d47c68e3850e64d188d7 ;;
+    Linux-aarch64) platform=Linux-aarch64 sum=52ee785a0d93d7ad9d917bb02acba83e4ffa86d5ea8d39e1fca34a0f88493648 ;;
+    *) echo "skip    Miniforge: no download for $os $(uname -m)" >&2; return ;;
+  esac
+  echo "install Miniforge (conda and mamba) to $dir"
+  run miniforge "$platform" "$sum"
 }
 
 # What the Brewfile covers on macOS, limited to what these configs use.
@@ -182,10 +230,13 @@ if $packages; then
   install_packages
 fi
 
-echo "== Font"
-install_fira_code
+echo "== Fonts"
+install_font "Fira Code" FiraCode fira_code
+install_font "Fira Sans" FiraSans fira_sans
 
 if $packages; then
+  echo "== Miniforge"
+  install_miniforge
   echo "== Doom Emacs"
   install_doom
 fi
@@ -201,7 +252,7 @@ fi
 
 echo "== Done"
 if [[ ! -x $HOME/miniforge3/bin/conda ]]; then
-  echo "conda is missing: https://github.com/conda-forge/miniforge (install to ~/miniforge3)"
+  echo "Miniforge (conda and mamba) is missing: run ./install.sh --packages"
 fi
 if [[ ! -x $HOME/.config/emacs/bin/doom ]]; then
   echo "Doom Emacs is missing: run ./install.sh --packages"
