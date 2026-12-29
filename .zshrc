@@ -103,12 +103,16 @@ source $ZSH/oh-my-zsh.sh
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
-eval "$(/opt/homebrew/bin/brew shellenv)"
-eval "$(/Users/zezo/miniforge3/bin/conda shell.zsh hook)"
+[[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)" # macOS
+eval "$("$HOME/miniforge3/bin/conda" shell.zsh hook)"
 # >>> mamba initialize >>>
 # !! Contents within this block are managed by 'mamba shell init' !!
-export MAMBA_EXE='/Users/zezo/miniforge3/bin/mamba';
-export MAMBA_ROOT_PREFIX='/Users/zezo/miniforge3';
+export MAMBA_EXE="$HOME/miniforge3/bin/mamba";
+if [[ $OSTYPE == darwin* ]]; then
+    export MAMBA_ROOT_PREFIX="$HOME/miniforge3";
+else
+    export MAMBA_ROOT_PREFIX="$HOME/.local/share/mamba";
+fi
 __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
 if [ $? -eq 0 ]; then
     eval "$__mamba_setup"
