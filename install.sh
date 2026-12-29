@@ -73,6 +73,7 @@ clone https://github.com/zsh-users/zsh-syntax-highlighting.git "$omz/custom/plug
 
 echo "== Config files"
 link .zshrc "$HOME/.zshrc"
+link .gitconfig "$HOME/.gitconfig"
 link .oh-my-zsh/custom/themes/ze.zsh-theme "$omz/custom/themes/ze.zsh-theme"
 for file in init.el config.el packages.el; do
   link ".config/doom/$file" "$HOME/.config/doom/$file"
