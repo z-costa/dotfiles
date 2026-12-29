@@ -108,11 +108,7 @@ source $ZSH/oh-my-zsh.sh
 # >>> mamba initialize >>>
 # !! Contents within this block are managed by 'mamba shell init' !!
 export MAMBA_EXE="$HOME/miniforge3/bin/mamba";
-if [[ $OSTYPE == darwin* ]]; then
-    export MAMBA_ROOT_PREFIX="$HOME/miniforge3";
-else
-    export MAMBA_ROOT_PREFIX="$HOME/.local/share/mamba";
-fi
+export MAMBA_ROOT_PREFIX="$HOME/miniforge3";
 __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
 if [ $? -eq 0 ]; then
     eval "$__mamba_setup"
